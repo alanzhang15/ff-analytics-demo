@@ -1,0 +1,196 @@
+FANTASY FOOTBALL AUCTION DRAFT TOOLS — USER INSTRUCTIONS
+=========================================================
+
+OVERVIEW
+--------
+This project contains two tools that work together:
+
+1. Pre-Draft Analytics Engine (Python) — Generates auction dollar values for
+   every player based on your league's settings and player projections.
+
+2. Live Draft Overlay (HTML) — A browser-based dashboard you use during the
+   auction draft to track spending, see inflation-adjusted values, get bid
+   recommendations, and plan nominations.
+
+The analytics engine feeds the overlay. You run the engine before draft day to
+produce a values file, then load that file into the overlay on draft day.
+
+
+PREREQUISITES
+-------------
+- Python 3.10 or newer (check with: python3 --version)
+- A modern web browser (Chrome, Firefox, Safari, Edge)
+
+That's it. No accounts, servers, or paid subscriptions required.
+
+
+FIRST-TIME SETUP
+----------------
+The project does not include the venv/ folder. You need to create it once:
+
+     python3 -m venv venv
+     source venv/bin/activate
+     pip install numpy scikit-learn
+
+This takes about 30 seconds. You only need to do this once.
+
+
+QUICK START
+-----------
+1. Activate the Python environment:
+
+     source venv/bin/activate
+
+2. (Optional) Edit league_settings.json to match your league.
+
+3. (Optional) Replace projections.csv with updated projections.
+
+4. Run the analytics engine:
+
+     python generate_values.py
+
+5. Open draft_overlay.html in your browser. Load the generated values.json
+   when prompted (or paste the data in).
+
+6. Draft day: keep the overlay open alongside your draft platform (ESPN,
+   Yahoo, Sleeper, etc.) and record picks as they happen.
+
+
+FILE REFERENCE
+--------------
+
+  generate_values.py
+    The analytics engine. Takes projections + league settings as input and
+    outputs ranked player valuations with dollar values, tiers, and a cheat
+    sheet. Run this before draft day, and re-run any time you update your
+    projections or league settings.
+
+    Usage:
+      python generate_values.py [options]
+
+    Options:
+      --projections FILE   Path to projections CSV (default: projections.csv)
+      --settings FILE      Path to league settings JSON (default: league_settings.json)
+      --output FILE        Output JSON path (default: values.json)
+      --quiet              Suppress console output (just write files)
+
+  projections.csv
+    Player projection data. Each row is one player with projected stats for
+    the season. The engine uses these stats + your scoring settings to
+    calculate fantasy points.
+
+    Required columns:
+      name, team, pos, pass_yds, pass_tds, ints, rush_yds, rush_tds,
+      receptions, rec_yds, rec_tds, fumbles_lost
+
+    Optional column:
+      proj_pts_override — If set, the engine uses this number as the player's
+      projected fantasy points instead of calculating from stats. Useful for
+      kickers and defenses where the standard stat columns don't apply.
+
+    The included file has ~115 sample players. Replace with real projections
+    from FantasyPros, ESPN, NFL.com, etc. before your draft.
+
+  league_settings.json
+    Your league's configuration. Edit this to match your actual league rules.
+
+    Key fields:
+      num_teams        — Number of teams in your league
+      auction_budget   — Dollars per team (usually 200)
+      scoring          — Points per stat (pass_yard, pass_td, reception, etc.)
+      roster           — How many starters at each position + bench size
+      flex_positions   — Which positions are FLEX-eligible
+      replacement_overrides — (Optional) Manually set the replacement-level
+                              rank for any position, e.g. {"QB": 13, "RB": 40}
+
+  values.json
+    OUTPUT from the analytics engine. Contains every player's valuation plus
+    league metadata and a cheat sheet. This is the file you load into the
+    draft overlay.
+
+  values.csv
+    OUTPUT from the analytics engine. Same player rankings in spreadsheet
+    format. Useful for printing or importing into Google Sheets.
+
+  players.json
+    OUTPUT — alternate name for the values file, may be used by the overlay.
+
+  players.csv
+    OUTPUT — alternate CSV output.
+
+  draft_overlay.html
+    The live draft overlay. Open this file in any modern browser (Chrome,
+    Firefox, Safari, Edge). No server or installation required — everything
+    runs locally in your browser.
+
+    On draft day:
+    - Load your values.json when the overlay starts
+    - As each player is won, enter the player name, winning team, and price
+    - The overlay automatically recalculates inflation, updates bid guidance,
+      and refreshes nomination suggestions after every pick
+
+  CLAUDE.md
+    The full build specification for this project. Reference document only —
+    not needed to use the tools.
+
+  venv/  (not included — you create this)
+    Python virtual environment. See FIRST-TIME SETUP above to create it.
+    Dependencies: numpy, scikit-learn.
+    Always activate before running the engine: source venv/bin/activate
+
+
+HOW TO REFRESH DATA FOR A NEW SEASON OR UPDATED PROJECTIONS
+------------------------------------------------------------
+You'll want to re-run the analytics engine any time:
+  - New projections become available (preseason, weekly updates)
+  - You change your league settings (trade deadline budget changes, etc.)
+  - You want to test different scoring scenarios
+
+Steps:
+
+1. Get updated projections. Download a CSV from FantasyPros, ESPN, or any
+   source. Reformat it to match the column schema in projections.csv:
+
+     name,team,pos,pass_yds,pass_tds,ints,rush_yds,rush_tds,receptions,rec_yds,rec_tds,fumbles_lost,proj_pts_override
+
+   Tips:
+   - pos must be one of: QB, RB, WR, TE, K, DST
+   - For kickers, set all stat columns to 0 and put their projected total
+     fantasy points in the proj_pts_override column
+   - Same for defenses — use proj_pts_override
+   - You can include as many or as few players as you want
+
+2. (If needed) Update league_settings.json with any rule changes.
+
+3. Run the engine:
+
+     source venv/bin/activate
+     python generate_values.py --projections your_new_projections.csv --output values.json
+
+4. The new values.json is ready. Load it into the draft overlay.
+
+
+CUSTOMIZATION TIPS
+------------------
+
+Scoring format:
+  - Full PPR: set "reception": 1.0 in league_settings.json (default)
+  - Half PPR: set "reception": 0.5
+  - Standard: set "reception": 0
+
+Replacement level tuning:
+  If you think the engine is over/under-valuing a position, add overrides:
+
+    "replacement_overrides": {
+      "QB": 13,
+      "TE": 10
+    }
+
+  Lower number = fewer players above replacement = more value concentrated
+  at the top of that position. Higher number = more depth = less value at top.
+
+Multiple leagues:
+  Create separate settings files for each league and run the engine once per:
+
+    python generate_values.py --settings league1.json --output league1_values.json
+    python generate_values.py --settings league2.json --output league2_values.json

@@ -1,0 +1,1384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>FF Auction Draft Overlay</title>
+<script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<style>
+  :root {
+    --bg: #0f1117;
+    --bg2: #1a1d27;
+    --bg3: #242837;
+    --border: #2e3346;
+    --text: #e1e4ed;
+    --text2: #8b90a5;
+    --accent: #6c7ee1;
+    --green: #34d399;
+    --yellow: #fbbf24;
+    --red: #f87171;
+    --orange: #fb923c;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family: 'SF Mono', 'Fira Code', 'Cascadia Code', monospace; background:var(--bg); color:var(--text); overflow:hidden; height:100vh; }
+  input, select, button, textarea { font-family: inherit; }
+  ::-webkit-scrollbar { width:6px; }
+  ::-webkit-scrollbar-track { background:var(--bg2); }
+  ::-webkit-scrollbar-thumb { background:var(--border); border-radius:3px; }
+  ::-webkit-scrollbar-thumb:hover { background:var(--text2); }
+
+  .top-bar {
+    display:flex; align-items:center; justify-content:space-between;
+    padding:8px 16px; background:var(--bg2); border-bottom:1px solid var(--border);
+    gap:16px; flex-wrap:wrap; min-height:48px;
+  }
+  .top-bar .stat {
+    display:flex; flex-direction:column; align-items:center; gap:2px;
+  }
+  .top-bar .stat-label { font-size:10px; color:var(--text2); text-transform:uppercase; letter-spacing:0.5px; }
+  .top-bar .stat-value { font-size:16px; font-weight:700; }
+  .top-bar .stat-value.positive { color:var(--red); }
+  .top-bar .stat-value.negative { color:var(--green); }
+  .top-bar .stat-value.neutral { color:var(--yellow); }
+
+  .main-layout {
+    display:grid;
+    grid-template-columns: 1fr 1.2fr 1fr;
+    height:calc(100vh - 48px);
+    gap:1px;
+    background:var(--border);
+  }
+
+  .panel {
+    background:var(--bg);
+    display:flex; flex-direction:column;
+    overflow:hidden;
+  }
+  .panel-header {
+    padding:10px 12px; background:var(--bg2); border-bottom:1px solid var(--border);
+    font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:0.5px;
+    color:var(--text2); display:flex; align-items:center; justify-content:space-between;
+    flex-shrink:0;
+  }
+  .panel-body { flex:1; overflow-y:auto; padding:8px; }
+
+  .search-bar {
+    display:flex; gap:6px; padding:8px; border-bottom:1px solid var(--border); flex-shrink:0;
+  }
+  .search-bar input, .search-bar select {
+    background:var(--bg3); border:1px solid var(--border); color:var(--text);
+    padding:6px 10px; border-radius:4px; font-size:12px; outline:none;
+  }
+  .search-bar input:focus, .search-bar select:focus { border-color:var(--accent); }
+  .search-bar input { flex:1; }
+
+  .player-table { width:100%; border-collapse:collapse; font-size:11px; }
+  .player-table th {
+    position:sticky; top:0; background:var(--bg2); padding:6px 8px;
+    text-align:left; color:var(--text2); font-weight:600; cursor:pointer;
+    border-bottom:1px solid var(--border); user-select:none; white-space:nowrap;
+  }
+  .player-table th:hover { color:var(--text); }
+  .player-table td { padding:5px 8px; border-bottom:1px solid var(--border); white-space:nowrap; }
+  .player-table tr:hover { background:var(--bg3); }
+  .player-table tr.watchlisted { background:rgba(108,126,225,0.08); }
+  .player-table tr.tier-1 td:first-child { border-left:3px solid var(--green); }
+  .player-table tr.tier-2 td:first-child { border-left:3px solid var(--accent); }
+  .player-table tr.tier-3 td:first-child { border-left:3px solid var(--yellow); }
+  .player-table tr.tier-4 td:first-child { border-left:3px solid var(--orange); }
+  .player-table tr.tier-5 td:first-child { border-left:3px solid var(--text2); }
+
+  .pos-badge {
+    display:inline-block; padding:1px 6px; border-radius:3px; font-size:10px; font-weight:700;
+  }
+  .pos-QB { background:#7c3aed22; color:#a78bfa; }
+  .pos-RB { background:#059b6822; color:#34d399; }
+  .pos-WR { background:#2563eb22; color:#60a5fa; }
+  .pos-TE { background:#d9770622; color:#fb923c; }
+  .pos-K { background:#64748b22; color:#94a3b8; }
+  .pos-DST { background:#64748b22; color:#94a3b8; }
+
+  .star-btn {
+    background:none; border:none; cursor:pointer; font-size:14px; color:var(--text2);
+    padding:0 2px; line-height:1;
+  }
+  .star-btn.active { color:var(--yellow); }
+
+  .auction-panel { display:flex; flex-direction:column; gap:12px; }
+  .auction-player-display {
+    text-align:center; padding:20px; background:var(--bg2); border-radius:8px;
+    border:1px solid var(--border);
+  }
+  .auction-player-display .player-name { font-size:24px; font-weight:700; margin-bottom:4px; }
+  .auction-player-display .player-meta { font-size:14px; color:var(--text2); }
+
+  .value-cards { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; }
+  .value-card {
+    padding:12px; background:var(--bg2); border-radius:6px; text-align:center;
+    border:1px solid var(--border);
+  }
+  .value-card .label { font-size:10px; color:var(--text2); text-transform:uppercase; margin-bottom:4px; }
+  .value-card .amount { font-size:22px; font-weight:700; }
+  .value-card.green .amount { color:var(--green); }
+  .value-card.yellow .amount { color:var(--yellow); }
+  .value-card.red .amount { color:var(--red); }
+
+  .bid-signal {
+    padding:16px; border-radius:8px; text-align:center; font-size:18px; font-weight:700;
+    border:2px solid;
+  }
+  .bid-signal.green { background:#34d39915; border-color:var(--green); color:var(--green); }
+  .bid-signal.yellow { background:#fbbf2415; border-color:var(--yellow); color:var(--yellow); }
+  .bid-signal.red { background:#f8717115; border-color:var(--red); color:var(--red); }
+
+  .record-form { display:flex; flex-direction:column; gap:8px; }
+  .record-form label { font-size:11px; color:var(--text2); }
+  .record-form input, .record-form select {
+    background:var(--bg3); border:1px solid var(--border); color:var(--text);
+    padding:8px 10px; border-radius:4px; font-size:13px; outline:none; width:100%;
+  }
+  .record-form input:focus, .record-form select:focus { border-color:var(--accent); }
+
+  .btn {
+    padding:8px 16px; border:none; border-radius:4px; cursor:pointer;
+    font-size:12px; font-weight:600; transition:opacity 0.15s;
+  }
+  .btn:hover { opacity:0.85; }
+  .btn-primary { background:var(--accent); color:white; }
+  .btn-success { background:var(--green); color:#0f1117; }
+  .btn-danger { background:var(--red); color:white; }
+  .btn-outline { background:transparent; border:1px solid var(--border); color:var(--text); }
+  .btn-sm { padding:4px 10px; font-size:11px; }
+
+  .tabs {
+    display:flex; border-bottom:1px solid var(--border); flex-shrink:0;
+  }
+  .tab {
+    padding:8px 14px; font-size:11px; cursor:pointer; color:var(--text2);
+    border-bottom:2px solid transparent; font-weight:600; text-transform:uppercase;
+    letter-spacing:0.3px;
+  }
+  .tab:hover { color:var(--text); }
+  .tab.active { color:var(--accent); border-bottom-color:var(--accent); }
+
+  .draft-log-entry {
+    display:flex; justify-content:space-between; align-items:center;
+    padding:6px 8px; border-bottom:1px solid var(--border); font-size:11px;
+  }
+  .draft-log-entry:hover { background:var(--bg3); }
+
+  .team-card {
+    padding:8px; margin-bottom:6px; background:var(--bg2); border-radius:6px;
+    border:1px solid var(--border); font-size:11px;
+  }
+  .team-card-header {
+    display:flex; justify-content:space-between; align-items:center;
+    margin-bottom:6px; font-weight:600; font-size:12px; cursor:pointer;
+  }
+  .team-roster-slot {
+    display:flex; justify-content:space-between; padding:2px 0; color:var(--text2);
+  }
+  .team-roster-slot .filled { color:var(--text); }
+
+  .nomination-card {
+    padding:10px; background:var(--bg2); border-radius:6px; border:1px solid var(--border);
+    margin-bottom:6px;
+  }
+  .nomination-card .reason { font-size:10px; color:var(--text2); margin-top:4px; }
+
+  .alert-banner {
+    padding:8px 12px; border-radius:4px; font-size:11px; font-weight:600;
+    margin-bottom:6px; display:flex; align-items:center; gap:8px;
+  }
+  .alert-banner.alert-green { background:#34d39915; border:1px solid var(--green); color:var(--green); }
+  .alert-banner.alert-red { background:#f8717115; border:1px solid var(--red); color:var(--red); }
+  .alert-banner.alert-yellow { background:#fbbf2415; border:1px solid var(--yellow); color:var(--yellow); }
+  .alert-banner.alert-blue { background:#6c7ee115; border:1px solid var(--accent); color:var(--accent); }
+
+  .autocomplete-list {
+    position:absolute; left:0; right:0; top:100%; background:var(--bg2);
+    border:1px solid var(--border); border-radius:0 0 4px 4px; z-index:100;
+    max-height:200px; overflow-y:auto;
+  }
+  .autocomplete-item {
+    padding:6px 10px; cursor:pointer; font-size:12px;
+    display:flex; justify-content:space-between;
+  }
+  .autocomplete-item:hover { background:var(--bg3); }
+
+  .my-roster-slot {
+    display:flex; justify-content:space-between; align-items:center;
+    padding:4px 0; font-size:11px;
+  }
+
+  .load-screen {
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    height:100vh; gap:16px;
+  }
+  .load-screen h1 { font-size:24px; }
+  .load-screen p { color:var(--text2); font-size:13px; max-width:500px; text-align:center; }
+  .load-screen textarea {
+    width:600px; max-width:90vw; height:200px; background:var(--bg3);
+    border:1px solid var(--border); color:var(--text); padding:12px;
+    border-radius:6px; font-size:12px; outline:none;
+  }
+  .load-screen textarea:focus { border-color:var(--accent); }
+  .load-screen .or { color:var(--text2); font-size:11px; }
+
+  .settings-row {
+    display:flex; gap:8px; align-items:center; margin-bottom:6px; font-size:12px;
+  }
+  .settings-row label { width:120px; color:var(--text2); flex-shrink:0; }
+  .settings-row input, .settings-row select {
+    background:var(--bg3); border:1px solid var(--border); color:var(--text);
+    padding:4px 8px; border-radius:4px; font-size:12px; outline:none;
+  }
+
+  .quick-entry {
+    display:flex; gap:6px; padding:8px; border-top:1px solid var(--border); flex-shrink:0;
+  }
+  .quick-entry input {
+    flex:1; background:var(--bg3); border:1px solid var(--border); color:var(--text);
+    padding:6px 10px; border-radius:4px; font-size:12px; outline:none;
+  }
+  .quick-entry input::placeholder { color:var(--text2); }
+  .quick-entry input:focus { border-color:var(--accent); }
+
+  @keyframes fadeIn { from { opacity:0; transform:translateY(-4px); } to { opacity:1; transform:translateY(0); } }
+  .animate-in { animation: fadeIn 0.2s ease-out; }
+
+  .optimizer-row {
+    display:flex; justify-content:space-between; padding:4px 0; font-size:11px;
+    border-bottom:1px solid var(--border);
+  }
+
+  .what-if-section {
+    margin-top:12px; padding:10px; background:var(--bg2); border-radius:6px;
+    border:1px solid var(--border);
+  }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useReducer, useEffect, useMemo, useCallback, useRef } = React;
+
+// ──── Initial State ────
+function createInitialState(data) {
+  const meta = data.meta;
+  const numTeams = meta.num_teams;
+  const budget = meta.budget;
+  const roster = meta.roster;
+  const rosterSize = Object.values(roster).reduce((a, b) => a + b, 0);
+
+  const teams = {};
+  for (let i = 1; i <= numTeams; i++) {
+    teams[`Team ${i}`] = {
+      name: `Team ${i}`,
+      budget: budget,
+      roster: [],
+      rosterSize: rosterSize,
+    };
+  }
+
+  return {
+    meta,
+    players: data.players.map(p => ({ ...p, tier: p.tier || 5, drafted: false, draftedBy: null, draftedPrice: null })),
+    teams,
+    myTeam: 'Team 1',
+    draftLog: [],
+    watchlist: new Set(),
+    activePlayer: null,
+    pickNumber: 0,
+    totalPicks: numTeams * rosterSize,
+    teamNames: Object.fromEntries(
+      Array.from({ length: numTeams }, (_, i) => [`Team ${i + 1}`, `Team ${i + 1}`])
+    ),
+  };
+}
+
+function draftReducer(state, action) {
+  switch (action.type) {
+    case 'RECORD_PICK': {
+      const { playerId, teamKey, price } = action.payload;
+      const player = state.players.find(p => p.id === playerId);
+      if (!player || player.drafted) return state;
+
+      const newPlayers = state.players.map(p =>
+        p.id === playerId ? { ...p, drafted: true, draftedBy: teamKey, draftedPrice: price } : p
+      );
+
+      const team = state.teams[teamKey];
+      const newTeam = {
+        ...team,
+        budget: team.budget - price,
+        roster: [...team.roster, { ...player, draftedPrice: price }],
+      };
+
+      const newLog = [
+        { pick: state.pickNumber + 1, player: player.name, pos: player.position, team: player.team, draftTeam: teamKey, price, timestamp: Date.now() },
+        ...state.draftLog,
+      ];
+
+      return {
+        ...state,
+        players: newPlayers,
+        teams: { ...state.teams, [teamKey]: newTeam },
+        draftLog: newLog,
+        pickNumber: state.pickNumber + 1,
+        activePlayer: null,
+      };
+    }
+    case 'UNDO_PICK': {
+      if (state.draftLog.length === 0) return state;
+      const lastPick = state.draftLog[0];
+      const newPlayers = state.players.map(p =>
+        p.name === lastPick.player ? { ...p, drafted: false, draftedBy: null, draftedPrice: null } : p
+      );
+      const teamKey = lastPick.draftTeam;
+      const team = state.teams[teamKey];
+      const newRoster = team.roster.filter(p => p.name !== lastPick.player);
+      const newTeam = { ...team, budget: team.budget + lastPick.price, roster: newRoster };
+      return {
+        ...state,
+        players: newPlayers,
+        teams: { ...state.teams, [teamKey]: newTeam },
+        draftLog: state.draftLog.slice(1),
+        pickNumber: state.pickNumber - 1,
+      };
+    }
+    case 'SET_ACTIVE': return { ...state, activePlayer: action.payload };
+    case 'TOGGLE_WATCHLIST': {
+      const newWl = new Set(state.watchlist);
+      if (newWl.has(action.payload)) newWl.delete(action.payload);
+      else newWl.add(action.payload);
+      return { ...state, watchlist: newWl };
+    }
+    case 'SET_MY_TEAM': return { ...state, myTeam: action.payload };
+    case 'RENAME_TEAM': {
+      const { key, name } = action.payload;
+      return { ...state, teamNames: { ...state.teamNames, [key]: name } };
+    }
+    case 'ADJUST_BUDGET': {
+      const { teamKey, amount } = action.payload;
+      const team = state.teams[teamKey];
+      return { ...state, teams: { ...state.teams, [teamKey]: { ...team, budget: team.budget + amount } } };
+    }
+    default: return state;
+  }
+}
+
+// ──── Utility Functions ────
+function calcInflation(state) {
+  const availablePlayers = state.players.filter(p => !p.drafted);
+  const remainingValue = availablePlayers.reduce((s, p) => s + p.base_dollar_value, 0);
+  const remainingMoney = Object.values(state.teams).reduce((s, t) => s + t.budget, 0);
+  if (remainingValue <= 0) return 0;
+  return (remainingMoney / remainingValue) - 1;
+}
+
+function adjustedValue(baseValue, inflation) {
+  return Math.max(1, Math.round(baseValue * (1 + inflation)));
+}
+
+function maxBid(team, roster) {
+  const rosterSize = Object.values(roster).reduce((a, b) => a + b, 0);
+  const spotsLeft = rosterSize - team.roster.length;
+  if (spotsLeft <= 0) return 0;
+  return team.budget - spotsLeft + 1;
+}
+
+function getTeamNeeds(team, roster) {
+  const filled = {};
+  const flexPositions = ['RB', 'WR', 'TE'];
+  team.roster.forEach(p => {
+    if (!filled[p.position]) filled[p.position] = 0;
+    filled[p.position]++;
+  });
+
+  const needs = {};
+  let flexFilled = 0;
+  for (const [pos, count] of Object.entries(roster)) {
+    if (pos === 'BENCH' || pos === 'FLEX') continue;
+    const have = filled[pos] || 0;
+    const need = count - have;
+    if (need > 0) needs[pos] = need;
+    if (have > count && flexPositions.includes(pos)) flexFilled += (have - count);
+  }
+
+  const flexNeeded = (roster.FLEX || 0) - flexFilled;
+  if (flexNeeded > 0) needs['FLEX'] = flexNeeded;
+
+  const totalFilled = team.roster.length;
+  const totalSlots = Object.values(roster).reduce((a, b) => a + b, 0);
+  const benchNeeded = totalSlots - totalFilled - Object.values(needs).reduce((a, b) => a + b, 0);
+  if (benchNeeded > 0 && Object.keys(needs).length === 0) needs['BENCH'] = benchNeeded;
+
+  return needs;
+}
+
+function bidSignal(currentBid, adjustedVal) {
+  if (!adjustedVal || adjustedVal <= 0) return 'yellow';
+  const ratio = currentBid / adjustedVal;
+  if (ratio < 0.85) return 'green';
+  if (ratio <= 1.15) return 'yellow';
+  return 'red';
+}
+
+function bidLabel(signal) {
+  if (signal === 'green') return 'BARGAIN - BID!';
+  if (signal === 'yellow') return 'FAIR PRICE';
+  return 'OVERPAY - LET GO';
+}
+
+// ──── Load Screen Component ────
+function LoadScreen({ onLoad }) {
+  const [jsonText, setJsonText] = useState('');
+  const [error, setError] = useState('');
+  const fileRef = useRef();
+
+  function handlePaste() {
+    try {
+      const data = JSON.parse(jsonText);
+      if (!data.meta || !data.players) throw new Error('Invalid format');
+      onLoad(data);
+    } catch (e) {
+      setError('Invalid JSON: ' + e.message);
+    }
+  }
+
+  function handleFile(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      try {
+        const data = JSON.parse(ev.target.result);
+        if (!data.meta || !data.players) throw new Error('Invalid format');
+        onLoad(data);
+      } catch (err) {
+        setError('Invalid file: ' + err.message);
+      }
+    };
+    reader.readAsText(file);
+  }
+
+  return (
+    <div className="load-screen">
+      <h1>FF Auction Draft Overlay</h1>
+      <p>Load your player valuations (players.json from the analytics engine) to get started.</p>
+      <div>
+        <input type="file" accept=".json" ref={fileRef} onChange={handleFile} style={{marginBottom:12}} />
+      </div>
+      <div className="or">- OR paste JSON below -</div>
+      <textarea
+        value={jsonText}
+        onChange={e => { setJsonText(e.target.value); setError(''); }}
+        placeholder='Paste players.json content here...'
+      />
+      {error && <div style={{color:'var(--red)', fontSize:12}}>{error}</div>}
+      <button className="btn btn-primary" onClick={handlePaste} style={{marginTop:8}}>Load Data</button>
+    </div>
+  );
+}
+
+// ──── Player Board (Left Panel) ────
+function PlayerBoard({ state, dispatch, inflation }) {
+  const [search, setSearch] = useState('');
+  const [posFilter, setPosFilter] = useState('ALL');
+  const [sortCol, setSortCol] = useState('adjValue');
+  const [sortDir, setSortDir] = useState(-1);
+
+  const available = useMemo(() => {
+    let list = state.players.filter(p => !p.drafted);
+    if (posFilter !== 'ALL') list = list.filter(p => p.position === posFilter);
+    if (search) {
+      const s = search.toLowerCase();
+      list = list.filter(p => p.name.toLowerCase().includes(s) || p.team.toLowerCase().includes(s));
+    }
+    list = list.map(p => ({ ...p, adjValue: adjustedValue(p.base_dollar_value, inflation) }));
+    list.sort((a, b) => {
+      let av, bv;
+      switch (sortCol) {
+        case 'name': av = a.name; bv = b.name; return sortDir * av.localeCompare(bv);
+        case 'pos': av = a.position; bv = b.position; return sortDir * av.localeCompare(bv);
+        case 'pts': av = a.projected_points; bv = b.projected_points; break;
+        case 'vor': av = a.vor; bv = b.vor; break;
+        case 'base': av = a.base_dollar_value; bv = b.base_dollar_value; break;
+        case 'adjValue': av = a.adjValue; bv = b.adjValue; break;
+        case 'tier': av = a.tier; bv = b.tier; return sortDir * (av - bv);
+        default: av = a.adjValue; bv = b.adjValue;
+      }
+      return sortDir * (bv - av);
+    });
+    return list;
+  }, [state.players, posFilter, search, sortCol, sortDir, inflation]);
+
+  function toggleSort(col) {
+    if (sortCol === col) setSortDir(d => d * -1);
+    else { setSortCol(col); setSortDir(-1); }
+  }
+
+  const sortIndicator = (col) => sortCol === col ? (sortDir === -1 ? ' v' : ' ^') : '';
+
+  return (
+    <div className="panel">
+      <div className="panel-header">
+        <span>Available Players ({available.length})</span>
+      </div>
+      <div className="search-bar">
+        <input placeholder="Search player or team..." value={search} onChange={e => setSearch(e.target.value)} />
+        <select value={posFilter} onChange={e => setPosFilter(e.target.value)}>
+          <option value="ALL">All</option>
+          <option value="QB">QB</option>
+          <option value="RB">RB</option>
+          <option value="WR">WR</option>
+          <option value="TE">TE</option>
+          <option value="K">K</option>
+          <option value="DST">DST</option>
+        </select>
+      </div>
+      <div className="panel-body" style={{padding:0}}>
+        <table className="player-table">
+          <thead>
+            <tr>
+              <th style={{width:24}}></th>
+              <th onClick={() => toggleSort('name')}>Player{sortIndicator('name')}</th>
+              <th onClick={() => toggleSort('pos')}>Pos{sortIndicator('pos')}</th>
+              <th onClick={() => toggleSort('base')}>Base{sortIndicator('base')}</th>
+              <th onClick={() => toggleSort('adjValue')}>Adj${sortIndicator('adjValue')}</th>
+              <th onClick={() => toggleSort('vor')}>VOR{sortIndicator('vor')}</th>
+              <th onClick={() => toggleSort('tier')}>T{sortIndicator('tier')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {available.map(p => (
+              <tr
+                key={p.id}
+                className={`tier-${p.tier} ${state.watchlist.has(p.id) ? 'watchlisted' : ''}`}
+                onClick={() => dispatch({ type: 'SET_ACTIVE', payload: p.id })}
+                style={{cursor:'pointer'}}
+              >
+                <td>
+                  <button
+                    className={`star-btn ${state.watchlist.has(p.id) ? 'active' : ''}`}
+                    onClick={e => { e.stopPropagation(); dispatch({ type: 'TOGGLE_WATCHLIST', payload: p.id }); }}
+                  >
+                    {state.watchlist.has(p.id) ? '\u2605' : '\u2606'}
+                  </button>
+                </td>
+                <td><span style={{fontWeight:500}}>{p.name}</span> <span style={{color:'var(--text2)', fontSize:10}}>{p.team}</span></td>
+                <td><span className={`pos-badge pos-${p.position}`}>{p.position}{p.position_rank}</span></td>
+                <td>${p.base_dollar_value}</td>
+                <td style={{fontWeight:700}}>${p.adjValue}</td>
+                <td>{p.vor}</td>
+                <td>{p.tier}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+// ──── Center Panel - Active Auction ────
+function AuctionPanel({ state, dispatch, inflation }) {
+  const [selectedTeam, setSelectedTeam] = useState('');
+  const [price, setPrice] = useState('');
+  const [playerSearch, setPlayerSearch] = useState('');
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [currentBid, setCurrentBid] = useState('');
+  const inputRef = useRef();
+
+  const activePlayer = useMemo(() => {
+    if (!state.activePlayer) return null;
+    return state.players.find(p => p.id === state.activePlayer);
+  }, [state.activePlayer, state.players]);
+
+  const adjVal = activePlayer ? adjustedValue(activePlayer.base_dollar_value, inflation) : 0;
+  const recMax = Math.max(1, Math.round(adjVal * 0.95));
+
+  const suggestions = useMemo(() => {
+    if (!playerSearch || playerSearch.length < 2) return [];
+    const s = playerSearch.toLowerCase();
+    return state.players
+      .filter(p => !p.drafted && (p.name.toLowerCase().includes(s) || p.team.toLowerCase().includes(s)))
+      .slice(0, 8);
+  }, [playerSearch, state.players]);
+
+  function handleRecord() {
+    const p = parseInt(price);
+    if (!activePlayer || !selectedTeam || isNaN(p) || p < 1) return;
+    dispatch({ type: 'RECORD_PICK', payload: { playerId: activePlayer.id, teamKey: selectedTeam, price: p } });
+    setPrice('');
+    setSelectedTeam('');
+    setPlayerSearch('');
+  }
+
+  function handleQuickWin() {
+    const p = parseInt(price);
+    if (!activePlayer || isNaN(p) || p < 1) return;
+    dispatch({ type: 'RECORD_PICK', payload: { playerId: activePlayer.id, teamKey: state.myTeam, price: p } });
+    setPrice('');
+    setPlayerSearch('');
+  }
+
+  const signal = currentBid ? bidSignal(parseInt(currentBid), adjVal) : null;
+
+  // Alerts
+  const alerts = useMemo(() => {
+    const a = [];
+    if (!activePlayer) return a;
+    if (activePlayer.tier === 1 && currentBid && parseInt(currentBid) < adjVal * 0.7) {
+      a.push({ type: 'alert-green', text: 'DROP EVERYTHING - Tier 1 player going below 70% value!' });
+    }
+    if (currentBid && parseInt(currentBid) > adjVal * 1.2) {
+      a.push({ type: 'alert-red', text: 'LET IT GO - Bid exceeds 120% of adjusted value' });
+    }
+    const myTeamData = state.teams[state.myTeam];
+    const myMax = maxBid(myTeamData, state.meta.roster);
+    if (myMax > 0 && myMax <= adjVal && adjVal > 10) {
+      a.push({ type: 'alert-yellow', text: `BUDGET ALERT - Your max bid ($${myMax}) is tight for this player` });
+    }
+    // Position run detection
+    if (state.draftLog.length >= 3) {
+      const last3 = state.draftLog.slice(0, 3);
+      if (last3.every(l => l.pos === activePlayer.position)) {
+        a.push({ type: 'alert-blue', text: `POSITION RUN - 3+ ${activePlayer.position}s drafted in a row. Prices may dip soon.` });
+      }
+    }
+    return a;
+  }, [activePlayer, currentBid, adjVal, state.draftLog, state.teams, state.myTeam, state.meta.roster]);
+
+  // Nomination advisor
+  const nominations = useMemo(() => {
+    const progress = state.pickNumber / state.totalPicks;
+    const available = state.players.filter(p => !p.drafted);
+    const myNeeds = getTeamNeeds(state.teams[state.myTeam], state.meta.roster);
+    const myNeededPositions = new Set(Object.keys(myNeeds).filter(p => p !== 'BENCH' && p !== 'FLEX'));
+    const flexPos = state.meta.flex_positions || ['RB', 'WR', 'TE'];
+
+    return available
+      .map(p => {
+        let score = 0;
+        let reason = '';
+
+        if (progress < 0.25) {
+          // Phase 1: nominate players you DON'T want to drain budgets
+          const dontNeed = !myNeededPositions.has(p.position) && !(myNeeds['FLEX'] && flexPos.includes(p.position));
+          if (dontNeed && p.tier <= 2) {
+            score = p.base_dollar_value * 1.5;
+            reason = `Drain budgets - elite ${p.position} you don't need`;
+          } else if (p.tier <= 2) {
+            score = p.base_dollar_value * 0.5;
+            reason = 'Hype player - will draw overbids';
+          }
+        } else if (progress < 0.75) {
+          // Phase 2: start nominating your targets
+          if (state.watchlist.has(p.id)) {
+            // Check if competitors are budget-constrained
+            const competingTeams = Object.values(state.teams).filter(t =>
+              t.name !== state.myTeam && maxBid(t, state.meta.roster) >= adjustedValue(p.base_dollar_value, inflation)
+            );
+            score = p.base_dollar_value + (10 - competingTeams.length) * 3;
+            reason = `Your target - ${competingTeams.length} teams can afford`;
+          } else if (!myNeededPositions.has(p.position)) {
+            score = p.base_dollar_value * 0.8;
+            reason = 'Position you don\'t need - drain others';
+          }
+        } else {
+          // Phase 3: value hunting
+          if (state.watchlist.has(p.id)) {
+            score = 100 + p.vor;
+            reason = 'Sleeper target - low competition';
+          } else if (p.vor > 0 && p.base_dollar_value <= 5) {
+            score = p.vor * 2;
+            reason = 'Forgotten value pick';
+          }
+        }
+        return { ...p, nomScore: score, reason };
+      })
+      .filter(p => p.nomScore > 0)
+      .sort((a, b) => b.nomScore - a.nomScore)
+      .slice(0, 5);
+  }, [state, inflation]);
+
+  return (
+    <div className="panel">
+      <div className="panel-header">
+        <span>Active Auction</span>
+        <span style={{color:'var(--text2)', fontSize:11}}>
+          Pick {state.pickNumber + 1} of {state.totalPicks}
+        </span>
+      </div>
+      <div className="panel-body auction-panel">
+        {/* Alerts */}
+        {alerts.map((a, i) => (
+          <div key={i} className={`alert-banner ${a.type} animate-in`}>{a.text}</div>
+        ))}
+
+        {/* Player Selection */}
+        <div style={{position:'relative'}}>
+          <input
+            ref={inputRef}
+            style={{width:'100%', background:'var(--bg3)', border:'1px solid var(--border)', color:'var(--text)', padding:'8px 10px', borderRadius:4, fontSize:13, outline:'none'}}
+            placeholder="Type player name to select..."
+            value={playerSearch}
+            onChange={e => { setPlayerSearch(e.target.value); setShowSuggestions(true); }}
+            onFocus={() => setShowSuggestions(true)}
+            onBlur={() => setTimeout(() => setShowSuggestions(false), 200)}
+          />
+          {showSuggestions && suggestions.length > 0 && (
+            <div className="autocomplete-list">
+              {suggestions.map(p => (
+                <div key={p.id} className="autocomplete-item" onMouseDown={() => {
+                  dispatch({ type: 'SET_ACTIVE', payload: p.id });
+                  setPlayerSearch(p.name);
+                  setShowSuggestions(false);
+                }}>
+                  <span>{p.name} <span className={`pos-badge pos-${p.position}`}>{p.position}</span></span>
+                  <span style={{color:'var(--text2)'}}>${p.base_dollar_value}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Active Player Display */}
+        {activePlayer ? (
+          <div className="animate-in">
+            <div className="auction-player-display">
+              <div className="player-name">{activePlayer.name}</div>
+              <div className="player-meta">
+                <span className={`pos-badge pos-${activePlayer.position}`}>{activePlayer.position}{activePlayer.position_rank}</span>
+                {' '}{activePlayer.team} &middot; Tier {activePlayer.tier} &middot; {activePlayer.projected_points} pts
+                {activePlayer.risk_flags.length > 0 && <span style={{color:'var(--red)'}}> &middot; {activePlayer.risk_flags.join(', ')}</span>}
+              </div>
+            </div>
+
+            <div className="value-cards">
+              <div className="value-card">
+                <div className="label">Base Value</div>
+                <div className="amount">${activePlayer.base_dollar_value}</div>
+              </div>
+              <div className="value-card green">
+                <div className="label">Adjusted Value</div>
+                <div className="amount">${adjVal}</div>
+              </div>
+              <div className="value-card">
+                <div className="label">Max Rec. Bid</div>
+                <div className="amount">${recMax}</div>
+              </div>
+            </div>
+
+            {/* Live bid tracker */}
+            <div style={{marginTop:8}}>
+              <label style={{fontSize:11, color:'var(--text2)'}}>Current bid price (for live guidance):</label>
+              <input
+                style={{width:'100%', background:'var(--bg3)', border:'1px solid var(--border)', color:'var(--text)', padding:'8px 10px', borderRadius:4, fontSize:16, fontWeight:700, outline:'none', marginTop:4}}
+                type="number" min="1" placeholder="Enter current bid..."
+                value={currentBid} onChange={e => setCurrentBid(e.target.value)}
+              />
+            </div>
+            {signal && (
+              <div className={`bid-signal ${signal} animate-in`}>
+                {bidLabel(signal)}
+                {currentBid && <span style={{fontWeight:400, fontSize:14}}> &mdash; ${currentBid} vs ${adjVal} adjusted</span>}
+              </div>
+            )}
+
+            {/* Record Pick */}
+            <div style={{marginTop:12, padding:10, background:'var(--bg2)', borderRadius:6, border:'1px solid var(--border)'}}>
+              <div style={{fontSize:11, color:'var(--text2)', marginBottom:6, fontWeight:600}}>RECORD WINNING BID</div>
+              <div className="record-form">
+                <div style={{display:'flex', gap:8}}>
+                  <select value={selectedTeam} onChange={e => setSelectedTeam(e.target.value)} style={{flex:1}}>
+                    <option value="">Select team...</option>
+                    {Object.keys(state.teams).map(k => (
+                      <option key={k} value={k}>{state.teamNames[k]}</option>
+                    ))}
+                  </select>
+                  <input
+                    type="number" min="1" placeholder="$" value={price}
+                    onChange={e => setPrice(e.target.value)}
+                    onKeyDown={e => e.key === 'Enter' && handleRecord()}
+                    style={{width:80}}
+                  />
+                </div>
+                <div style={{display:'flex', gap:8}}>
+                  <button className="btn btn-primary" style={{flex:1}} onClick={handleRecord}>Record Pick</button>
+                  <button className="btn btn-success" onClick={handleQuickWin}>I Won This</button>
+                </div>
+              </div>
+            </div>
+
+            {/* Current Bid as price entry */}
+            <div style={{marginTop:4, textAlign:'center'}}>
+              <button className="btn btn-outline btn-sm" onClick={() => setCurrentBid('')}>Clear Bid</button>
+            </div>
+          </div>
+        ) : (
+          <div style={{textAlign:'center', padding:40, color:'var(--text2)'}}>
+            <div style={{fontSize:16, marginBottom:8}}>No player selected</div>
+            <div style={{fontSize:12}}>Click a player from the board or search above</div>
+          </div>
+        )}
+
+        {/* Nomination Advisor */}
+        <div style={{marginTop:12}}>
+          <div style={{fontSize:11, color:'var(--text2)', fontWeight:600, marginBottom:6, textTransform:'uppercase'}}>
+            Nomination Suggestions
+          </div>
+          {nominations.map(p => (
+            <div key={p.id} className="nomination-card" onClick={() => {
+              dispatch({ type: 'SET_ACTIVE', payload: p.id });
+              setPlayerSearch(p.name);
+            }} style={{cursor:'pointer'}}>
+              <div style={{display:'flex', justifyContent:'space-between'}}>
+                <span style={{fontWeight:600}}>{p.name} <span className={`pos-badge pos-${p.position}`}>{p.position}</span></span>
+                <span>${adjustedValue(p.base_dollar_value, inflation)}</span>
+              </div>
+              <div className="reason">{p.reason}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Quick entry */}
+      <QuickEntry state={state} dispatch={dispatch} teamNames={state.teamNames} />
+    </div>
+  );
+}
+
+function QuickEntry({ state, dispatch, teamNames }) {
+  const [input, setInput] = useState('');
+  const [feedback, setFeedback] = useState('');
+
+  function handleSubmit() {
+    // Format: "player name TEAM_KEY price" e.g. "mahomes team 1 42" or "mahomes 1 42"
+    const parts = input.trim().toLowerCase().split(/\s+/);
+    if (parts.length < 2) { setFeedback('Format: player name team# price'); return; }
+
+    const priceStr = parts[parts.length - 1];
+    const price = parseInt(priceStr);
+    if (isNaN(price)) { setFeedback('Last value must be price'); return; }
+
+    // Try to find team number
+    let teamKey = null;
+    let nameEnd = parts.length - 1;
+    for (let i = parts.length - 2; i >= 0; i--) {
+      const num = parseInt(parts[i]);
+      if (!isNaN(num) && num >= 1 && num <= Object.keys(state.teams).length) {
+        teamKey = `Team ${num}`;
+        nameEnd = i;
+        break;
+      }
+      if (parts[i] === 'team' && i + 1 < parts.length - 1) {
+        const tnum = parseInt(parts[i + 1]);
+        if (!isNaN(tnum)) {
+          teamKey = `Team ${tnum}`;
+          nameEnd = i;
+          break;
+        }
+      }
+    }
+    if (!teamKey) { setFeedback('Could not find team number'); return; }
+
+    const searchName = parts.slice(0, nameEnd).join(' ');
+    const player = state.players.find(p =>
+      !p.drafted && p.name.toLowerCase().includes(searchName)
+    );
+    if (!player) { setFeedback(`No player matching "${searchName}"`); return; }
+
+    dispatch({ type: 'RECORD_PICK', payload: { playerId: player.id, teamKey, price } });
+    setInput('');
+    setFeedback(`Recorded: ${player.name} -> ${teamNames[teamKey]} for $${price}`);
+    setTimeout(() => setFeedback(''), 3000);
+  }
+
+  return (
+    <div className="quick-entry">
+      <input
+        placeholder="Quick: name team# price (e.g. mahomes 3 42)"
+        value={input}
+        onChange={e => setInput(e.target.value)}
+        onKeyDown={e => e.key === 'Enter' && handleSubmit()}
+      />
+      <button className="btn btn-primary btn-sm" onClick={handleSubmit}>Go</button>
+      {feedback && <span style={{fontSize:10, color:'var(--text2)', position:'absolute', bottom:2, left:8}}>{feedback}</span>}
+    </div>
+  );
+}
+
+// ──── Right Panel ────
+function RightPanel({ state, dispatch, inflation }) {
+  const [tab, setTab] = useState('log');
+  const [expandedTeam, setExpandedTeam] = useState(null);
+
+  return (
+    <div className="panel">
+      <div className="tabs">
+        <div className={`tab ${tab === 'log' ? 'active' : ''}`} onClick={() => setTab('log')}>Draft Log</div>
+        <div className={`tab ${tab === 'teams' ? 'active' : ''}`} onClick={() => setTab('teams')}>Teams</div>
+        <div className={`tab ${tab === 'my' ? 'active' : ''}`} onClick={() => setTab('my')}>My Team</div>
+        <div className={`tab ${tab === 'settings' ? 'active' : ''}`} onClick={() => setTab('settings')}>Setup</div>
+      </div>
+      <div className="panel-body">
+        {tab === 'log' && <DraftLog state={state} dispatch={dispatch} />}
+        {tab === 'teams' && <TeamsView state={state} dispatch={dispatch} inflation={inflation} expandedTeam={expandedTeam} setExpandedTeam={setExpandedTeam} />}
+        {tab === 'my' && <MyTeam state={state} dispatch={dispatch} inflation={inflation} />}
+        {tab === 'settings' && <SettingsView state={state} dispatch={dispatch} />}
+      </div>
+    </div>
+  );
+}
+
+function DraftLog({ state, dispatch }) {
+  return (
+    <div>
+      <div style={{display:'flex', justifyContent:'space-between', marginBottom:8}}>
+        <span style={{fontSize:11, color:'var(--text2)'}}>{state.draftLog.length} picks</span>
+        {state.draftLog.length > 0 && (
+          <button className="btn btn-danger btn-sm" onClick={() => dispatch({ type: 'UNDO_PICK' })}>Undo Last</button>
+        )}
+      </div>
+      {state.draftLog.map((entry, i) => (
+        <div key={i} className="draft-log-entry animate-in">
+          <div>
+            <span style={{color:'var(--text2)', marginRight:8}}>#{entry.pick}</span>
+            <span style={{fontWeight:600}}>{entry.player}</span>
+            <span className={`pos-badge pos-${entry.pos}`} style={{marginLeft:4}}>{entry.pos}</span>
+          </div>
+          <div>
+            <span style={{color:'var(--text2)', marginRight:8}}>{state.teamNames[entry.draftTeam]}</span>
+            <span style={{fontWeight:700}}>${entry.price}</span>
+          </div>
+        </div>
+      ))}
+      {state.draftLog.length === 0 && (
+        <div style={{textAlign:'center', padding:30, color:'var(--text2)', fontSize:12}}>No picks recorded yet</div>
+      )}
+    </div>
+  );
+}
+
+function TeamsView({ state, dispatch, inflation, expandedTeam, setExpandedTeam }) {
+  const teamKeys = Object.keys(state.teams);
+  const roster = state.meta.roster;
+
+  return (
+    <div>
+      {teamKeys.map(k => {
+        const team = state.teams[k];
+        const mb = maxBid(team, roster);
+        const needs = getTeamNeeds(team, roster);
+        const isExpanded = expandedTeam === k;
+        const rosterSize = Object.values(roster).reduce((a, b) => a + b, 0);
+        const spotsLeft = rosterSize - team.roster.length;
+
+        return (
+          <div key={k} className="team-card">
+            <div className="team-card-header" onClick={() => setExpandedTeam(isExpanded ? null : k)}>
+              <span>
+                {state.teamNames[k]}
+                {k === state.myTeam && <span style={{color:'var(--accent)', marginLeft:4}}>(You)</span>}
+              </span>
+              <span>
+                <span style={{color: team.budget < 20 ? 'var(--red)' : 'var(--text)'}}>${team.budget}</span>
+                <span style={{color:'var(--text2)', marginLeft:8}}>max ${mb}</span>
+                <span style={{color:'var(--text2)', marginLeft:8}}>{spotsLeft} left</span>
+              </span>
+            </div>
+            {isExpanded && (
+              <div>
+                <div style={{marginBottom:4, color:'var(--text2)', fontSize:10}}>
+                  Needs: {Object.entries(needs).map(([p, c]) => `${p}(${c})`).join(' ') || 'None'}
+                </div>
+                {team.roster.map((p, i) => (
+                  <div key={i} className="team-roster-slot">
+                    <span className="filled">{p.name} <span className={`pos-badge pos-${p.position}`}>{p.position}</span></span>
+                    <span>${p.draftedPrice}</span>
+                  </div>
+                ))}
+                {team.roster.length === 0 && <div style={{color:'var(--text2)', fontSize:10}}>No players drafted</div>}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function MyTeam({ state, dispatch, inflation }) {
+  const team = state.teams[state.myTeam];
+  const roster = state.meta.roster;
+  const mb = maxBid(team, roster);
+  const needs = getTeamNeeds(team, roster);
+  const rosterSize = Object.values(roster).reduce((a, b) => a + b, 0);
+  const spotsLeft = rosterSize - team.roster.length;
+
+  // Build roster display with slots
+  const rosterSlots = useMemo(() => {
+    const slots = [];
+    const assigned = [...team.roster];
+    const flexPos = state.meta.flex_positions || ['RB', 'WR', 'TE'];
+
+    for (const [pos, count] of Object.entries(roster)) {
+      if (pos === 'BENCH' || pos === 'FLEX') continue;
+      for (let i = 0; i < count; i++) {
+        const player = assigned.find(p => p.position === pos);
+        if (player) {
+          assigned.splice(assigned.indexOf(player), 1);
+          slots.push({ slot: pos, player });
+        } else {
+          slots.push({ slot: pos, player: null });
+        }
+      }
+    }
+    // FLEX
+    for (let i = 0; i < (roster.FLEX || 0); i++) {
+      const player = assigned.find(p => flexPos.includes(p.position));
+      if (player) {
+        assigned.splice(assigned.indexOf(player), 1);
+        slots.push({ slot: 'FLEX', player });
+      } else {
+        slots.push({ slot: 'FLEX', player: null });
+      }
+    }
+    // BENCH
+    for (let i = 0; i < (roster.BENCH || 0); i++) {
+      if (assigned.length > 0) {
+        slots.push({ slot: 'BN', player: assigned.shift() });
+      } else {
+        slots.push({ slot: 'BN', player: null });
+      }
+    }
+    return slots;
+  }, [team.roster, roster, state.meta.flex_positions]);
+
+  // Roster optimizer: best available for each need
+  const optimizer = useMemo(() => {
+    const available = state.players.filter(p => !p.drafted);
+    const flexPos = state.meta.flex_positions || ['RB', 'WR', 'TE'];
+    const results = [];
+
+    for (const [pos, count] of Object.entries(needs)) {
+      if (pos === 'BENCH') continue;
+      const eligible = pos === 'FLEX'
+        ? available.filter(p => flexPos.includes(p.position))
+        : available.filter(p => p.position === pos);
+      const best = eligible
+        .map(p => ({ ...p, adjVal: adjustedValue(p.base_dollar_value, inflation) }))
+        .sort((a, b) => b.vor - a.vor)
+        .slice(0, 3);
+      results.push({ pos, count, best });
+    }
+    return results;
+  }, [state.players, needs, inflation, state.meta.flex_positions]);
+
+  // Watchlist alerts
+  const watchlistPlayers = useMemo(() => {
+    return state.players.filter(p => state.watchlist.has(p.id) && !p.drafted)
+      .map(p => ({ ...p, adjVal: adjustedValue(p.base_dollar_value, inflation) }))
+      .sort((a, b) => b.adjVal - a.adjVal);
+  }, [state.players, state.watchlist, inflation]);
+
+  // Endgame check
+  const isEndgame = spotsLeft > 0 && Object.keys(needs).every(k => k === 'BENCH');
+
+  return (
+    <div>
+      <div style={{display:'flex', justifyContent:'space-between', marginBottom:8, padding:'4px 0', borderBottom:'1px solid var(--border)'}}>
+        <span style={{fontWeight:700}}>Budget: ${team.budget}</span>
+        <span>Max Bid: ${mb}</span>
+        <span>{spotsLeft} spots left</span>
+      </div>
+
+      {isEndgame && (
+        <div className="alert-banner alert-yellow">ENDGAME MODE - Only bench spots left. Target $1 high-upside players.</div>
+      )}
+
+      {/* My Roster */}
+      <div style={{marginBottom:12}}>
+        <div style={{fontSize:11, color:'var(--text2)', fontWeight:600, marginBottom:4}}>MY ROSTER</div>
+        {rosterSlots.map((s, i) => (
+          <div key={i} className="my-roster-slot">
+            <span style={{color:'var(--text2)', width:40}}>{s.slot}</span>
+            {s.player ? (
+              <>
+                <span style={{flex:1, fontWeight:500}}>{s.player.name}</span>
+                <span>${s.player.draftedPrice}</span>
+              </>
+            ) : (
+              <span style={{flex:1, color:'var(--text2)', fontStyle:'italic'}}>Empty</span>
+            )}
+          </div>
+        ))}
+        <div style={{display:'flex', justifyContent:'space-between', marginTop:4, paddingTop:4, borderTop:'1px solid var(--border)', fontWeight:700, fontSize:12}}>
+          <span>Total Spent</span>
+          <span>${team.roster.reduce((s, p) => s + p.draftedPrice, 0)}</span>
+        </div>
+      </div>
+
+      {/* Watchlist */}
+      {watchlistPlayers.length > 0 && (
+        <div style={{marginBottom:12}}>
+          <div style={{fontSize:11, color:'var(--yellow)', fontWeight:600, marginBottom:4}}>WATCHLIST ({watchlistPlayers.length})</div>
+          {watchlistPlayers.map(p => (
+            <div key={p.id} style={{display:'flex', justifyContent:'space-between', padding:'3px 0', fontSize:11}}>
+              <span>{p.name} <span className={`pos-badge pos-${p.position}`}>{p.position}</span></span>
+              <span style={{fontWeight:600}}>${p.adjVal}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Optimizer */}
+      <div style={{marginBottom:12}}>
+        <div style={{fontSize:11, color:'var(--text2)', fontWeight:600, marginBottom:4}}>BEST AVAILABLE BY NEED</div>
+        {optimizer.map(({ pos, count, best }) => (
+          <div key={pos} style={{marginBottom:8}}>
+            <div style={{fontSize:10, color:'var(--accent)', fontWeight:600}}>{pos} (need {count})</div>
+            {best.map(p => (
+              <div key={p.id} className="optimizer-row">
+                <span>{p.name} <span style={{color:'var(--text2)'}}>{p.team}</span></span>
+                <span style={{fontWeight:600}}>${p.adjVal} <span style={{color:'var(--text2)', fontWeight:400}}>VOR {p.vor}</span></span>
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+
+      {/* Spending Targets */}
+      <SpendingTargets state={state} inflation={inflation} />
+    </div>
+  );
+}
+
+function SpendingTargets({ state, inflation }) {
+  const roster = state.meta.roster;
+  const available = state.players.filter(p => !p.drafted);
+  const flexPos = state.meta.flex_positions || ['RB', 'WR', 'TE'];
+
+  const targets = useMemo(() => {
+    const result = [];
+    for (const [pos, count] of Object.entries(roster)) {
+      if (pos === 'BENCH') continue;
+      if (pos === 'FLEX') continue;
+      const posPlayers = available
+        .filter(p => p.position === pos)
+        .map(p => ({ ...p, adj: adjustedValue(p.base_dollar_value, inflation) }))
+        .sort((a, b) => b.adj - a.adj);
+
+      for (let i = 0; i < count; i++) {
+        const tier = i === 0 ? posPlayers.slice(0, 5) : posPlayers.slice(5, 15);
+        const min = tier.length > 0 ? Math.min(...tier.map(p => p.adj)) : 1;
+        const max = tier.length > 0 ? Math.max(...tier.map(p => p.adj)) : 1;
+        result.push({ label: count > 1 ? `${pos}${i + 1}` : pos, min, max });
+      }
+    }
+    // FLEX
+    if (roster.FLEX) {
+      const flexPlayers = available
+        .filter(p => flexPos.includes(p.position))
+        .map(p => ({ ...p, adj: adjustedValue(p.base_dollar_value, inflation) }))
+        .sort((a, b) => b.adj - a.adj);
+      const mid = flexPlayers.slice(15, 30);
+      const min = mid.length > 0 ? Math.min(...mid.map(p => p.adj)) : 1;
+      const max = mid.length > 0 ? Math.max(...mid.map(p => p.adj)) : 1;
+      result.push({ label: 'FLEX', min, max });
+    }
+    return result;
+  }, [available, roster, inflation, flexPos]);
+
+  return (
+    <div>
+      <div style={{fontSize:11, color:'var(--text2)', fontWeight:600, marginBottom:4}}>SPENDING TARGETS</div>
+      {targets.map((t, i) => (
+        <div key={i} style={{display:'flex', justifyContent:'space-between', fontSize:11, padding:'2px 0'}}>
+          <span style={{color:'var(--text2)'}}>{t.label}</span>
+          <span>${t.min} - ${t.max}</span>
+        </div>
+      ))}
+      <div style={{display:'flex', justifyContent:'space-between', fontSize:11, padding:'2px 0', color:'var(--text2)'}}>
+        <span>K / DST / BN</span>
+        <span>$1 each</span>
+      </div>
+    </div>
+  );
+}
+
+function SettingsView({ state, dispatch }) {
+  const [editingTeam, setEditingTeam] = useState(null);
+  const [teamName, setTeamName] = useState('');
+  const [budgetTeam, setBudgetTeam] = useState('');
+  const [budgetAmt, setBudgetAmt] = useState('');
+
+  return (
+    <div>
+      <div style={{fontSize:11, color:'var(--text2)', fontWeight:600, marginBottom:8}}>LEAGUE SETTINGS</div>
+      <div className="settings-row">
+        <label>League:</label>
+        <span>{state.meta.league_name}</span>
+      </div>
+      <div className="settings-row">
+        <label>Teams:</label>
+        <span>{state.meta.num_teams}</span>
+      </div>
+      <div className="settings-row">
+        <label>Budget:</label>
+        <span>${state.meta.budget}</span>
+      </div>
+      <div className="settings-row">
+        <label>Scoring:</label>
+        <span>{state.meta.scoring_format}</span>
+      </div>
+
+      <div style={{fontSize:11, color:'var(--text2)', fontWeight:600, marginTop:16, marginBottom:8}}>MY TEAM</div>
+      <div className="settings-row">
+        <label>I am:</label>
+        <select value={state.myTeam} onChange={e => dispatch({ type: 'SET_MY_TEAM', payload: e.target.value })}>
+          {Object.keys(state.teams).map(k => (
+            <option key={k} value={k}>{state.teamNames[k]}</option>
+          ))}
+        </select>
+      </div>
+
+      <div style={{fontSize:11, color:'var(--text2)', fontWeight:600, marginTop:16, marginBottom:8}}>RENAME TEAMS</div>
+      {Object.keys(state.teams).map(k => (
+        <div key={k} className="settings-row">
+          <label>{k}:</label>
+          {editingTeam === k ? (
+            <div style={{display:'flex', gap:4}}>
+              <input value={teamName} onChange={e => setTeamName(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter') { dispatch({ type: 'RENAME_TEAM', payload: { key: k, name: teamName } }); setEditingTeam(null); }}} />
+              <button className="btn btn-primary btn-sm" onClick={() => { dispatch({ type: 'RENAME_TEAM', payload: { key: k, name: teamName } }); setEditingTeam(null); }}>Save</button>
+            </div>
+          ) : (
+            <span onClick={() => { setEditingTeam(k); setTeamName(state.teamNames[k]); }} style={{cursor:'pointer'}}>
+              {state.teamNames[k]} <span style={{color:'var(--accent)', fontSize:10}}>edit</span>
+            </span>
+          )}
+        </div>
+      ))}
+
+      <div style={{fontSize:11, color:'var(--text2)', fontWeight:600, marginTop:16, marginBottom:8}}>ADJUST BUDGET (for trades)</div>
+      <div className="settings-row">
+        <select value={budgetTeam} onChange={e => setBudgetTeam(e.target.value)} style={{flex:1}}>
+          <option value="">Select team...</option>
+          {Object.keys(state.teams).map(k => (
+            <option key={k} value={k}>{state.teamNames[k]}</option>
+          ))}
+        </select>
+        <input type="number" value={budgetAmt} onChange={e => setBudgetAmt(e.target.value)} placeholder="+/- $" style={{width:60}} />
+        <button className="btn btn-primary btn-sm" onClick={() => {
+          if (budgetTeam && budgetAmt) {
+            dispatch({ type: 'ADJUST_BUDGET', payload: { teamKey: budgetTeam, amount: parseInt(budgetAmt) } });
+            setBudgetAmt('');
+          }
+        }}>Apply</button>
+      </div>
+    </div>
+  );
+}
+
+// ──── Main App ────
+function App() {
+  const [data, setData] = useState(null);
+  const [state, dispatch] = useReducer(draftReducer, null);
+
+  function handleLoad(d) {
+    setData(d);
+  }
+
+  useEffect(() => {
+    if (data) {
+      dispatch({ type: 'INIT' }); // no-op, just trigger
+    }
+  }, [data]);
+
+  // Initialize state when data loads
+  const realState = useMemo(() => {
+    if (!data) return null;
+    if (state) return state;
+    return null;
+  }, [data, state]);
+
+  // Use a ref to track if we've initialized
+  const initialized = useRef(false);
+
+  useEffect(() => {
+    if (data && !initialized.current) {
+      initialized.current = true;
+      // Force a re-render with initial state
+    }
+  }, [data]);
+
+  if (!data) return <LoadScreen onLoad={handleLoad} />;
+
+  // We need useReducer to be called unconditionally, so let's restructure
+  return <DraftApp data={data} />;
+}
+
+function DraftApp({ data }) {
+  const [state, dispatch] = useReducer(draftReducer, data, createInitialState);
+
+  const inflation = useMemo(() => calcInflation(state), [state]);
+  const inflPct = (inflation * 100).toFixed(1);
+  const inflClass = inflation > 0.02 ? 'positive' : inflation < -0.02 ? 'negative' : 'neutral';
+
+  const myTeam = state.teams[state.myTeam];
+  const rosterSize = Object.values(state.meta.roster).reduce((a, b) => a + b, 0);
+  const myFilled = myTeam.roster.length;
+  const mb = maxBid(myTeam, state.meta.roster);
+
+  return (
+    <div>
+      {/* Top Bar */}
+      <div className="top-bar">
+        <div style={{fontWeight:700, fontSize:14}}>FF Draft Overlay</div>
+        <div className="stat">
+          <span className="stat-label">Inflation</span>
+          <span className={`stat-value ${inflClass}`}>{inflation >= 0 ? '+' : ''}{inflPct}%</span>
+        </div>
+        <div className="stat">
+          <span className="stat-label">My Budget</span>
+          <span className="stat-value">${myTeam.budget}</span>
+        </div>
+        <div className="stat">
+          <span className="stat-label">Max Bid</span>
+          <span className="stat-value">${mb}</span>
+        </div>
+        <div className="stat">
+          <span className="stat-label">My Roster</span>
+          <span className="stat-value">{myFilled}/{rosterSize}</span>
+        </div>
+        <div className="stat">
+          <span className="stat-label">Draft Progress</span>
+          <span className="stat-value">{state.pickNumber}/{state.totalPicks}</span>
+        </div>
+        <div className="stat">
+          <span className="stat-label">Remaining $</span>
+          <span className="stat-value">${Object.values(state.teams).reduce((s, t) => s + t.budget, 0)}</span>
+        </div>
+      </div>
+
+      {/* Main Layout */}
+      <div className="main-layout">
+        <PlayerBoard state={state} dispatch={dispatch} inflation={inflation} />
+        <AuctionPanel state={state} dispatch={dispatch} inflation={inflation} />
+        <RightPanel state={state} dispatch={dispatch} inflation={inflation} />
+      </div>
+    </div>
+  );
+}
+
+const root = ReactDOM.createRoot(document.getElementById('root'));
+root.render(<App />);
+</script>
+</body>
+</html>

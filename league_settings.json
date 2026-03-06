@@ -1,0 +1,29 @@
+{
+  "league_name": "Work League 2026",
+  "num_teams": 12,
+  "auction_budget": 200,
+  "scoring": {
+    "pass_yard": 0.04,
+    "pass_td": 4,
+    "interception": -2,
+    "rush_yard": 0.1,
+    "rush_td": 6,
+    "reception": 1.0,
+    "rec_yard": 0.1,
+    "rec_td": 6,
+    "fumble_lost": -2,
+    "two_pt_conversion": 2
+  },
+  "roster": {
+    "QB": 1,
+    "RB": 2,
+    "WR": 2,
+    "TE": 1,
+    "FLEX": 1,
+    "K": 1,
+    "DST": 1,
+    "BENCH": 6
+  },
+  "flex_positions": ["RB", "WR", "TE"],
+  "replacement_overrides": {}
+}
